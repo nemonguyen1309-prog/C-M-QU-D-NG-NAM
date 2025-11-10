@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FE Shop – Giỏ hàng</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    /* === BIẾN MÀU CHO LIGHT/DARK MODE === */
+    :root {
+      --bg: #ffffff;
+      --text: #1a1a1a;
+      --muted: #666666;
+      --card-bg: #f9f9f9;
+      --border: #e0e0e0;
+      --btn-bg: #007bff;
+      --btn-hover: #0056b3;
+      --header-bg: #ffffff;
+      --footer-bg: #f8f9fa;
+      --table-border: #dee2e6;
+      --danger: #dc3545;
+      --danger-hover: #c82333;
+    }
+
+    [data-theme="dark"] {
+      --bg: #1a1a1a;
+      --text: #f0f0f0;
+      --muted: #aaaaaa;
+      --card-bg: #2d2d2d;
+      --border: #444444;
+      --btn-bg: #0d6efd;
+      --btn-hover: #0a58ca;
+      --header-bg: #1f1f1f;
+      --footer-bg: #1a1a1a;
+      --table-border: #444444;
+      --danger: #ff6b6b;
+      --danger-hover: #ff5252;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      transition: background-color 0.3s, color 0.3s;
+    }
+
+    .site-header, .site-footer {
+      background-color: var(--header-bg);
+      border-color: var(--border);
+    }
+
+    .card, .summary-card {
+      background-color: var(--card-bg);
+      border-color: var(--border);
+    }
+
+    .table {
+      border-color: var(--table-border);
+    }
+
+    .table th, .table td {
+      border-color: var(--table-border);
+    }
+
+    .btn {
+      background-color: var(--btn-bg);
+    }
+
+    .btn:hover:not(:disabled) {
+      background-color: var(--btn-hover);
+    }
+
+    .btn.danger {
+      background-color: var(--danger);
+    }
+
+    .btn.danger:hover {
+      background-color: var(--danger-hover);
+    }
+
+    .text-muted { color: var(--muted) !important; }
+
+    .qty-input, .form-control {
+      background-color: var(--card-bg);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .qty-input:focus {
+      border-color: var(--btn-bg);
+      box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+    }
+
+    [data-theme="dark"] .qty-input:focus {
+      box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.5);
+    }
+
+    /* Nút chuyển theme */
+    .theme-toggle {
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      cursor: pointer;
+      padding: 0.5rem;
+      border-radius: 50%;
+      transition: background 0.2s;
+    }
+
+    .theme-toggle:hover {
+      background: rgba(0,0,0,0.1);
+    }
+
+    [data-theme="dark"] .theme-toggle:hover {
+      background: rgba(255,255,255,0.1);
+    }
+  </style>
+</head>
+<body>
+  <!-- HEADER -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="logo">
+        <span class="brand-fe">FE</span><span class="brand-shop">Shop</span>
+      </a>
+      <nav class="nav">
+        <a href="index.html">Sản phẩm</a>
+        <a href="cart.html" aria-current="page">Giỏ hàng (<span id="cart-count">0</span>)</a>
+        <a href="checkout.html">Thanh toán</a>
+        <button id="theme-toggle" class="theme-toggle" aria-label="Chuyển đổi sáng/tối">
+          🌙
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <main class="container">
+    <section class="hero text-center">
+      <h1>Giỏ hàng của bạn</h1>
+      <p class="muted">Kiểm tra sản phẩm và tiến hành thanh toán</p>
+    </section>
+
+    <!-- CART TABLE -->
+    <div id="cart-items" class="cart-table"></div>
+
+    <!-- CART SUMMARY -->
+    <div id="cart-summary" class="cart-summary"></div>
+
+    <!-- EMPTY CART -->
+    <div id="empty-cart" class="text-center py-5" style="display: none;">
+      <p class="text-muted fs-4">Giỏ hàng trống</p>
+      <a href="index.html" class="btn">Tiếp tục mua sắm</a>
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="container text-center">
+      <p>&copy; <span id="year"></span> FE Shop. Đồ dùng học tập chất lượng.</p>
+    </div>
+  </footer>
+
+  <!-- JS MODULE -->
+  <script type="module">
+    import { PRODUCTS } from './data/products.js';
+    import {
+      getCart,
+      removeItem,
+      updateQty,
+      clearCart,
+      initCartCount,
+      cartTotal
+    } from './js/cart.js';
+    import { loadProducts, byId, formatCurrency } from './js/utils.js';
+
+    // === CHẾ ĐỘ SÁNG/TỐI ===
+    const html = document.documentElement;
+    const themeToggle = byId('theme-toggle');
+    const savedTheme = localStorage.getItem('theme');
+
+    // Áp dụng theme đã lưu hoặc theo hệ thống
+    if (savedTheme) {
+      html.setAttribute('data-theme', savedTheme);
+    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      html.setAttribute('data-theme', 'dark');
+    }
+
+    // Cập nhật icon
+    function updateThemeIcon() {
+      const isDark = html.getAttribute('data-theme') === 'dark';
+      themeToggle.textContent = isDark ? '☀️' : '🌙';
+    }
+    updateThemeIcon();
+
+    // Xử lý chuyển đổi
+    themeToggle.addEventListener('click', () => {
+      const isDark = html.getAttribute('data-theme') === 'dark';
+      const newTheme = isDark ? 'light' : 'dark';
+      html.setAttribute('data-theme', newTheme);
+      localStorage.setItem('theme', newTheme);
+      updateThemeIcon();
+    });
+
+    // === GIỎ HÀNG ===
+    initCartCount();
+    const cart = getCart();
+    const products = loadProducts(PRODUCTS);
+    const itemsContainer = byId('cart-items');
+    const summaryContainer = byId('cart-summary');
+    const emptyCart = byId('empty-cart');
+
+    function render() {
+      if (cart.length === 0) {
+        itemsContainer.innerHTML = '';
+        summaryContainer.innerHTML = '';
+        emptyCart.style.display = 'block';
+        return;
+      }
+
+      emptyCart.style.display = 'none';
+
+      itemsContainer.innerHTML = `
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Sản phẩm</th>
+              <th>Giá</th>
+              <th>Số lượng</th>
+              <th>Tổng</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${cart.map(item => {
+              const p = products.find(pr => pr.id === item.id);
+              if (!p) return '';
+              const total = p.price * item.qty;
+              return `
+                <tr data-id="${p.id}">
+                  <td class="product-info">
+                    <img src="${p.images[0]}" alt="${p.name}" class="cart-thumb" loading="lazy">
+                    <div>
+                      <a href="product.html?id=${p.id}" class="fw-bold">${p.name}</a>
+                      <small class="text-muted d-block">Còn ${p.stock} sản phẩm</small>
+                    </div>
+                  </td>
+                  <td class="price">${p.priceFmt}</td>
+                  <td>
+                    <input type="number" value="${item.qty}" min="1" max="${p.stock}" 
+                           class="qty-input form-control" ${p.stock <= 0 ? 'disabled' : ''}>
+                  </td>
+                  <td class="total">${formatCurrency(total)}</td>
+                  <td>
+                    <button class="btn danger small remove-btn">Xóa</button>
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`;
+
+      const subtotal = cartTotal(products);
+      const shipping = 30000;
+      const total = subtotal + shipping;
+
+      summaryContainer.innerHTML = `
+        <div class="summary-card">
+          <h3>Tổng cộng</h3>
+          <div class="summary-row">
+            <span>Tạm tính</span>
+            <strong>${formatCurrency(subtotal)}</strong>
+          </div>
+          <div class="summary-row">
+            <span>Phí vận chuyển</span>
+            <strong>${formatCurrency(shipping)}</strong>
+          </div>
+          <hr>
+          <div class="summary-row total">
+            <span>Thành tiền</span>
+            <strong class="text-danger fs-5">${formatCurrency(total)}</strong>
+          </div>
+          <div class="btn-row mt-3">
+            <a href="checkout.html" class="btn w-100">Tiến hành thanh toán</a>
+            <button id="clear-cart" class="btn outline w-100 mt-2">Xóa giỏ hàng</button>
+          </div>
+        </div>`;
+
+      // === SỰ KIỆN ===
+      document.querySelectorAll('.qty-input').forEach(input => {
+        input.addEventListener('change', () => {
+          const id = parseInt(input.closest('tr').dataset.id);
+          let qty = parseInt(input.value) || 1;
+          qty = Math.max(1, Math.min(qty, input.max));
+          updateQty(id, qty);
+          initCartCount();
+          render();
+        });
+      });
+
+      document.querySelectorAll('.remove-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = parseInt(btn.closest('tr').dataset.id);
+          removeItem(id);
+          initCartCount();
+          render();
+        });
+      });
+
+      byId('clear-cart').addEventListener('click', () => {
+        if (confirm('Xóa toàn bộ giỏ hàng?')) {
+          clearCart();
+          initCartCount();
+          render();
+        }
+      });
+    }
+
+    render();
+    byId('year').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>
